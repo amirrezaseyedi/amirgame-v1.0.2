@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="fa">
+<head>
+<meta charset="UTF-8">
+<title>لیست بازی‌ها</title>
+
+<style>
+body {
+  background:#1a1a2e;
+  color:#eee;
+  font-family:sans-serif;
+  padding:20px;
+}
+
+h1,h2 { color:#ffdd59; cursor:pointer; }
+
+.form {
+  background:#162447;
+  padding:15px;
+  border-radius:12px;
+  margin-bottom:20px;
+}
+
+input, select, button {
+  width:100%;
+  padding:10px;
+  margin:5px 0;
+  border:none;
+  border-radius:6px;
+}
+
+button {
+  background:#ff6b6b;
+  font-weight:bold;
+  cursor:pointer;
+  transition:.2s;
+}
+button:hover{ box-shadow:0 0 10px #ff6b6b; }
+
+#search {
+  margin-bottom:15px;
+  background:#0f3460;
+  color:#fff;
+}
+
+ul { padding:0; list-style:none; }
+
+li {
+  position:relative;
+  background:#1f4068;
+  margin:8px 0;
+  padding:12px 40px 12px 12px;
+  border-radius:10px;
+  transition:.2s;
+}
+li:hover{ box-shadow:0 0 12px rgba(255,221,89,.5); }
+
+.game-header {
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+
+.icon {
+  cursor:pointer;
+  font-size:20px;
+  transition:.2s;
+}
+.icon:hover{
+  transform:scale(1.2);
+  text-shadow:0 0 8px gold;
+}
+
+.game-name {
+  font-size:18px;
+  font-weight:bold;
+}
+
+.badges {
+  display:flex;
+  gap:6px;
+  margin-top:8px;
+  flex-wrap:wrap;
+}
+
+.badge {
+  border:1px solid #ff6b6b;
+  color:#ffb3b3;
+  padding:3px 8px;
+  border-radius:8px;
+  font-size:13px;
+  cursor:pointer;
+  transition:.2s;
+}
+.badge:hover{
+  background:#ff6b6b;
+  color:#1a1a2e;
+}
+
+.badge a {
+  color:inherit;
+  text-decoration:none;
+}
+
+.delete-btn {
+  position:absolute;
+  top:18px;
+  right:8px;
+  background:#ff4757;
+  border:none;
+  color:white;
+  width:22px;
+  height:22px;
+  border-radius:50%;
+  cursor:pointer;
+  transition:.2s;
+}
+.delete-btn:hover{ transform:scale(1.1); }
+</style>
+</head>
+
+<body>
+
+<h1>🎮 لیست بازی‌ها</h1>
+
+<div class="form">
+  <input id="name" list="gameNames" placeholder="اسم بازی">
+  <datalist id="gameNames"></datalist>
+
+  <input id="category" list="categories" placeholder="گروه">
+  <datalist id="categories"></datalist>
+
+  <select id="status">
+    <option value="قراره نصب بشه">⏳ قراره نصب بشه</option>
+    <option value="نصب شده">⬇️ نصب شده</option>
+    <option value="تموم شده">✅ تموم شده</option>
+  </select>
+
+  <input id="release" type="date">
+  <input id="link" placeholder="لینک (اختیاری)">
+  <button onclick="addGame()">اضافه کن</button>
+</div>
+
+<input id="search" placeholder="🔍 جستجو..." oninput="render()">
+
+<h2>📋 لیست جدا</h2>
+<ul id="listBox"></ul>
+
+<div id="lists"></div>
+
+<script>
+let games = JSON.parse(localStorage.getItem("games")) || [];
+let openCats = JSON.parse(localStorage.getItem("openCats")) || {};
+const $ = id => document.getElementById(id);
+
+function save(){
+  localStorage.setItem("games", JSON.stringify(games));
+  localStorage.setItem("openCats", JSON.stringify(openCats));
+}
+
+function addGame(){
+  if(!$("name").value.trim()) return alert("اسم بازی؟");
+  games.push({
+    name:$("name").value.trim(),
+    category:$("category").value.trim()||"متفرقه",
+    status:$("status").value,
+    release:$("release").value||null,
+    link:$("link").value||"",
+    star:false,
+    listed:false
+  });
+  save(); render();
+  ["name","category","link","release"].forEach(i=>$(i).value="");
+}
+
+function removeGame(i){
+  if(confirm("حذف بشه؟")){
+    games.splice(i,1);
+    save(); render();
+  }
+}
+
+function toggleStar(i){ games[i].star=!games[i].star; save(); render(); }
+function toggleList(i){ games[i].listed=!games[i].listed; save(); render(); }
+
+function toggleStatus(i){
+  const s=["قراره نصب بشه","نصب شده","تموم شده"];
+  games[i].status=s[(s.indexOf(games[i].status)+1)%3];
+  save(); render();
+}
+
+function timeLeft(d){
+  if(!d) return "";
+  const days=Math.ceil((new Date(d)-new Date())/86400000);
+  if(days<=0) return "منتشر شده";
+  if(days>30) return `حدود ${Math.round(days/30)} ماه دیگه`;
+  return `حدود ${days} روز دیگه`;
+}
+
+function statusOrder(s){
+  return {"قراره نصب بشه":1,"نصب شده":2,"تموم شده":3}[s];
+}
+
+function render(){
+  $("lists").innerHTML="";
+  $("listBox").innerHTML="";
+  const filter=$("search").value.toLowerCase();
+  const grouped={};
+
+  // Autocomplete حافظه
+  $("gameNames").innerHTML = "";
+  [...new Set(games.map(g => g.name))].forEach(n => $("gameNames").innerHTML += `<option value="${n}">`);
+  $("categories").innerHTML = "";
+  [...new Set(games.map(g => g.category))].forEach(c => $("categories").innerHTML += `<option value="${c}">`);
+
+  // پاک کردن گروه‌های قدیمی
+  Object.keys(openCats).forEach(k=>{
+    if(!games.some(g=>g.category===k)) delete openCats[k];
+  });
+
+  games.forEach((g,i)=>{
+    if(!g.name.toLowerCase().includes(filter)) return;
+
+    if(g.listed){
+      $("listBox").innerHTML+=`
+      <li>
+        <div class="game-header">
+          <span class="icon" onclick="toggleList(${i})">📋</span>
+          <div class="game-name">${g.name}</div>
+        </div>
+      </li>`;
+    }
+
+    if(!grouped[g.category]) grouped[g.category]=[];
+    grouped[g.category].push({...g,i});
+  });
+
+  Object.entries(grouped)
+    .sort((a,b)=>b[1].length-a[1].length)
+    .forEach(([c,list])=>{
+      if(openCats[c]===undefined) openCats[c]=true;
+
+      list.sort((a,b)=>{
+        if(a.star!==b.star) return b.star-a.star;
+        if(a.listed!==b.listed) return b.listed-a.listed;
+        return statusOrder(a.status)-statusOrder(b.status);
+      });
+
+      const div=document.createElement("div");
+      div.innerHTML=`<h2 onclick="openCats['${c}']=!openCats['${c}'];save();render()">
+        ${openCats[c]?"▼":"▶"} ${c} (${list.length})
+      </h2>`;
+
+      if(openCats[c]){
+        const ul=document.createElement("ul");
+        list.forEach(g=>{
+          ul.innerHTML+=`
+          <li>
+            <button class="delete-btn" onclick="removeGame(${g.i})">×</button>
+            <div class="game-header">
+              <span class="icon" onclick="toggleStar(${g.i})">${g.star?"⭐":"☆"}</span>
+              <span class="icon" onclick="toggleList(${g.i})">${g.listed?"📋":"📄"}</span>
+              <div class="game-name">${g.name}</div>
+            </div>
+            <div class="badges">
+              <span class="badge" onclick="toggleStatus(${g.i})">${g.status}</span>
+              ${g.release?`<span class="badge">⏰ ${timeLeft(g.release)}</span>`:""}
+              ${g.link?`<span class="badge"><a href="${g.link}" target="_blank">🔗 لینک</a></span>`:""}
+            </div>
+          </li>`;
+        });
+        div.appendChild(ul);
+      }
+      $("lists").appendChild(div);
+    });
+}
+render();
+</script>
+
+</body>
+</html>
